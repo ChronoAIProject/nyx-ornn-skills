@@ -14,9 +14,10 @@ nyxid proxy request api-lark-bot /open-apis/drive/v1/...
 
 List contents of a folder.
 
-**Method/Path:** `GET /open-apis/drive/v1/files`
+- **Method:** GET
+- **Path:** `/open-apis/drive/v1/files`
 
-**Params:**
+**Query params:**
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -24,10 +25,9 @@ List contents of a folder.
 | `page_size` | No | Max items per page (default 10, max 200) |
 | `page_token` | No | Pagination cursor |
 
-**CLI:**
-
 ```bash
-lark-cli drive files list --params '{"folder_token":"fldbc_xxx","page_size":50}'
+nyxid proxy request api-lark-bot \
+  "/open-apis/drive/v1/files?folder_token=fldbc_xxx&page_size=50"
 ```
 
 **Response:**
@@ -55,20 +55,50 @@ lark-cli drive files list --params '{"folder_token":"fldbc_xxx","page_size":50}'
 
 ### Upload file
 
-Upload a local file to a Drive folder. Uses the `drive +upload` shortcut (recommended) or the raw two-step prepare/finish API.
+Upload a local file to a Drive folder. This is a binary operation requiring multipart/form-data.
 
-**Shortcut:**
+**All-in-one upload (small files):**
+
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/files/upload_all`
+
+Since `nyxid proxy request` sends JSON, use curl with the NyxID proxy URL for binary uploads:
 
 ```bash
-lark-cli drive +upload --file ./report.pdf --folder-token fldbc_xxx
-lark-cli drive +upload --file ./report.pdf --name "Q2 Summary.pdf" --folder-token fldbc_xxx
+# For binary upload, use curl with the proxy URL:
+curl -X POST "https://nyx-api.chrono-ai.fun/api/v1/proxy/s/api-lark-bot/open-apis/drive/v1/files/upload_all" \
+  -H "Authorization: Bearer $NYXID_TOKEN" \
+  -F "file=@./report.pdf" \
+  -F "file_name=report.pdf" \
+  -F "parent_type=explorer" \
+  -F "parent_node=fldbc_xxx" \
+  -F "size=1048576"
 ```
 
-**Raw API (prepare step):**
+```bash
+# With a custom name:
+curl -X POST "https://nyx-api.chrono-ai.fun/api/v1/proxy/s/api-lark-bot/open-apis/drive/v1/files/upload_all" \
+  -H "Authorization: Bearer $NYXID_TOKEN" \
+  -F "file=@./report.pdf" \
+  -F "file_name=Q2 Summary.pdf" \
+  -F "parent_type=explorer" \
+  -F "parent_node=fldbc_xxx" \
+  -F "size=1048576"
+```
 
-`POST /open-apis/drive/v1/files/upload_prepare`
+**Large file upload (prepare + part + finish):**
 
-**Body:**
+Step 1 — Prepare:
+
+```bash
+nyxid proxy request api-lark-bot /open-apis/drive/v1/files/upload_prepare \
+  -m POST -d '{
+    "file_name": "report.pdf",
+    "parent_type": "explorer",
+    "parent_node": "fldbc_xxx",
+    "size": 20971520
+  }'
+```
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -77,18 +107,33 @@ lark-cli drive +upload --file ./report.pdf --name "Q2 Summary.pdf" --folder-toke
 | `parent_node` | Yes | Destination folder token |
 | `size` | Yes | File size in bytes |
 
-**Raw API (finish step):**
+Step 2 — Upload parts (binary, use curl):
 
-`POST /open-apis/drive/v1/files/upload_finish`
+```bash
+curl -X POST "https://nyx-api.chrono-ai.fun/api/v1/proxy/s/api-lark-bot/open-apis/drive/v1/files/upload_part" \
+  -H "Authorization: Bearer $NYXID_TOKEN" \
+  -F "upload_id=UPLOAD_ID" \
+  -F "seq=0" \
+  -F "size=4194304" \
+  -F "file=@./part_0.bin"
+```
 
-**Body:**
+Step 3 — Finish:
+
+```bash
+nyxid proxy request api-lark-bot /open-apis/drive/v1/files/upload_finish \
+  -m POST -d '{
+    "upload_id": "UPLOAD_ID",
+    "block_num": 5
+  }'
+```
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `upload_id` | Yes | Upload ID from prepare step |
 | `block_num` | Yes | Number of uploaded blocks |
 
-**Response (shortcut):**
+**Response:**
 
 ```json
 {
@@ -97,19 +142,25 @@ lark-cli drive +upload --file ./report.pdf --name "Q2 Summary.pdf" --folder-toke
 }
 ```
 
-**Note:** When uploading as bot, the shortcut automatically grants `full_access` to the current user after upload. If no user identity is available locally, it reports that authorization was not completed.
-
 ---
 
 ### Download file
 
-Download a Drive file to local disk.
+Download a Drive file to local disk. This is a binary operation — use curl with the NyxID proxy URL.
 
-**Shortcut:**
+- **Method:** GET
+- **Path:** `/open-apis/drive/v1/files/:file_token/download`
 
 ```bash
-lark-cli drive +download --file-token boxbc_xxx --output ./report.pdf
-lark-cli drive +download --file-token boxbc_xxx   # saves to current dir with original name
+# Download to a specific file:
+curl -o ./report.pdf \
+  "https://nyx-api.chrono-ai.fun/api/v1/proxy/s/api-lark-bot/open-apis/drive/v1/files/boxbc_xxx/download" \
+  -H "Authorization: Bearer $NYXID_TOKEN"
+
+# Download with original name (check Content-Disposition header):
+curl -OJ \
+  "https://nyx-api.chrono-ai.fun/api/v1/proxy/s/api-lark-bot/open-apis/drive/v1/files/boxbc_xxx/download" \
+  -H "Authorization: Bearer $NYXID_TOKEN"
 ```
 
 Extract `file_token` from a Drive URL:
@@ -126,20 +177,18 @@ https://xxx.feishu.cn/drive/file/boxbc_xxx
 
 Create a new folder inside an existing Drive folder.
 
-**Method/Path:** `POST /open-apis/drive/v1/files/create_folder`
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/files/create_folder`
 
-**Body:**
+```bash
+nyxid proxy request api-lark-bot /open-apis/drive/v1/files/create_folder \
+  -m POST -d '{"name":"2024 Archive","folder_token":"fldbc_xxx"}'
+```
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | Yes | Folder name |
 | `folder_token` | Yes | Parent folder token |
-
-**CLI:**
-
-```bash
-lark-cli drive files create_folder --data '{"name":"2024 Archive","folder_token":"fldbc_xxx"}'
-```
 
 **Response:**
 
@@ -156,23 +205,23 @@ lark-cli drive files create_folder --data '{"name":"2024 Archive","folder_token"
 
 Copy a file to another location in Drive.
 
-**Method/Path:** `POST /open-apis/drive/v1/files/:file_token/copy`
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/files/:file_token/copy`
 
-**Body:**
+```bash
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/boxbc_xxx/copy" \
+  -m POST -d '{
+    "name": "report_copy.pdf",
+    "type": "file",
+    "folder_token": "fldbc_yyy"
+  }'
+```
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | Yes | Name for the copy |
 | `type` | Yes | Source file type: `file` / `docx` / `doc` / `sheet` / `bitable` / `mindnote` / `slides` |
 | `folder_token` | Yes | Destination folder token |
-
-**CLI:**
-
-```bash
-lark-cli drive files copy \
-  --params '{"file_token":"boxbc_xxx"}' \
-  --data '{"name":"report_copy.pdf","type":"file","folder_token":"fldbc_yyy"}'
-```
 
 **Response:**
 
@@ -192,28 +241,29 @@ lark-cli drive files copy \
 
 Move a file or folder to a different location. Folder moves are async.
 
-**Shortcut:**
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/files/:file_token/move`
 
 ```bash
 # Move a file
-lark-cli drive +move --file-token boxbc_xxx --type file --folder-token fldbc_yyy
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/boxbc_xxx/move" \
+  -m POST -d '{"type":"file","folder_token":"fldbc_yyy"}'
 
 # Move a docx document
-lark-cli drive +move --file-token doxcn_xxx --type docx --folder-token fldbc_yyy
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/doxcn_xxx/move" \
+  -m POST -d '{"type":"docx","folder_token":"fldbc_yyy"}'
 
-# Move a folder (async — shortcut polls automatically)
-lark-cli drive +move --file-token fldbc_xxx --type folder --folder-token fldbc_yyy
-
-# Move to root (omit --folder-token)
-lark-cli drive +move --file-token boxbc_xxx --type file
+# Move a folder (async — returns task_id for polling)
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/fldbc_xxx/move" \
+  -m POST -d '{"type":"folder","folder_token":"fldbc_yyy"}'
 ```
 
 **Supported types:** `file` / `docx` / `doc` / `sheet` / `bitable` / `mindnote` / `slides` / `folder`
 
-If the folder move does not complete within the polling window, the shortcut returns `ready=false`, `timed_out=true`, and `next_command`. Continue with:
+If the folder move does not complete immediately, the response returns a `task_id`. Poll for completion:
 
 ```bash
-lark-cli drive +task_result --scenario task_check --task-id <TASK_ID>
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/task_check?task_id=TASK_ID"
 ```
 
 ---
@@ -222,21 +272,17 @@ lark-cli drive +task_result --scenario task_check --task-id <TASK_ID>
 
 Delete a file or folder (async for folders).
 
-The move shortcut also covers folder deletion via `task_check`. For individual file deletion use the native API:
+- **Method:** DELETE
+- **Path:** `/open-apis/drive/v1/files/:file_token`
 
-**Method/Path:** `DELETE /open-apis/drive/v1/files/:file_token`
-
-**Params:**
+```bash
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/boxbc_xxx?type=file" \
+  -m DELETE
+```
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `type` | Yes | File type (same values as move) |
-
-**CLI:**
-
-```bash
-lark-cli schema drive.files.delete   # check param structure first
-```
 
 ---
 
@@ -244,25 +290,18 @@ lark-cli schema drive.files.delete   # check param structure first
 
 Retrieve metadata for one or more files by token.
 
-**Method/Path:** `POST /open-apis/drive/v1/metas/batch_query`
-
-**Body:**
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `request_docs` | Yes | Array of `{doc_token, doc_type}` objects |
-| `with_url` | No | Whether to include the file URL |
-
-**CLI:**
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/metas/batch_query`
 
 ```bash
-lark-cli drive metas batch_query --data '{
-  "request_docs": [
-    {"doc_token":"boxbc_xxx","doc_type":"file"},
-    {"doc_token":"doxcn_xxx","doc_type":"docx"}
-  ],
-  "with_url": true
-}'
+nyxid proxy request api-lark-bot /open-apis/drive/v1/metas/batch_query \
+  -m POST -d '{
+    "request_docs": [
+      {"doc_token":"boxbc_xxx","doc_type":"file"},
+      {"doc_token":"doxcn_xxx","doc_type":"docx"}
+    ],
+    "with_url": true
+  }'
 ```
 
 **Response:**
@@ -291,59 +330,81 @@ lark-cli drive metas batch_query --data '{
 
 Add a full-document or selection-based (local) comment to a document.
 
-**Shortcut:**
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/files/:file_token/comments`
+
+**Full-document comment** (omit `anchor`):
 
 ```bash
-# Full-document comment (default when no selection is specified)
-lark-cli drive +add-comment \
-  --doc "https://example.larksuite.com/docx/<DOC_ID>" \
-  --content '[{"type":"text","text":"Please add release notes"}]'
-
-# Explicit full-document comment (also works on old /doc/ URLs and wiki links resolving to doc/docx)
-lark-cli drive +add-comment \
-  --doc "https://example.larksuite.com/doc/<DOC_ID>" \
-  --full-comment \
-  --content '[{"type":"text","text":"Background context needed"}]'
-
-# Selection-based (local) comment — docx and wiki-resolving-to-docx only
-lark-cli drive +add-comment \
-  --doc "https://example.larksuite.com/docx/<DOC_ID>" \
-  --selection-with-ellipsis "process flow" \
-  --content '[{"type":"text","text":"Please elaborate on this step"}]'
-
-# Selection by known block ID (skips MCP locate step)
-lark-cli drive +add-comment \
-  --doc "<DOCX_TOKEN>" \
-  --block-id "<BLOCK_ID>" \
-  --content '[{"type":"text","text":"Comment content"}]'
-
-# Rich content: text + @user + link
-lark-cli drive +add-comment \
-  --doc "https://example.larksuite.com/docx/<DOC_ID>" \
-  --content '[{"type":"text","text":"Please "},{"type":"mention_user","text":"ou_xxx"},{"type":"text","text":" review, see "},{"type":"link","text":"https://example.com"}]'
-
-# Wiki URL (shortcut resolves to real doc/docx token automatically)
-lark-cli drive +add-comment \
-  --doc "https://example.larksuite.com/wiki/<WIKI_TOKEN>" \
-  --content '[{"type":"text","text":"Full-doc comment via wiki link"}]'
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/doxcn_xxx/comments?file_type=docx" \
+  -m POST -d '{
+    "reply_list": {
+      "replies": [{
+        "content": {
+          "elements": [{"type":"text","text":"Please add release notes"}]
+        }
+      }]
+    },
+    "is_whole": true
+  }'
 ```
 
-**Underlying raw API:** `POST /open-apis/drive/v1/files/:file_token/new_comments`
+**Selection-based (local) comment** (include `anchor.block_id`):
 
-**Body:**
+```bash
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/doxcn_xxx/comments?file_type=docx" \
+  -m POST -d '{
+    "reply_list": {
+      "replies": [{
+        "content": {
+          "elements": [{"type":"text","text":"Please elaborate on this step"}]
+        }
+      }]
+    },
+    "anchor": {
+      "block_id": "BLOCK_ID"
+    }
+  }'
+```
+
+**Rich content: text + @user + link:**
+
+```bash
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/files/doxcn_xxx/comments?file_type=docx" \
+  -m POST -d '{
+    "reply_list": {
+      "replies": [{
+        "content": {
+          "elements": [
+            {"type":"text","text":"Please "},
+            {"type":"mention_user","text":"ou_xxx"},
+            {"type":"text","text":" review, see "},
+            {"type":"link","text":"https://example.com"}
+          ]
+        }
+      }]
+    },
+    "is_whole": true
+  }'
+```
+
+**Body fields:**
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `file_type` | Yes | `"docx"` or `"doc"` |
-| `reply_elements` | Yes | Array of `{type, text}` elements. `type`: `text` / `mention_user` / `link` |
+| `file_type` | Yes (query param) | `"docx"` or `"doc"` |
+| `reply_list.replies[].content.elements` | Yes | Array of `{type, text}` elements. `type`: `text` / `mention_user` / `link` |
 | `anchor.block_id` | No | Omit for full-document comment; include for selection-based comment |
+| `is_whole` | No | `true` for full-document comment |
 
 **Comment modes:**
 
-| Mode | Flag | Supported doc types |
-|------|------|---------------------|
-| Full-document (`whole_comment`) | No flag (default), or `--full-comment` | `docx`, `doc`, wiki resolving to `doc`/`docx` |
-| Selection-based (local) | `--selection-with-ellipsis` or `--block-id` | `docx` and wiki resolving to `docx` only |
+| Mode | Requirement | Supported doc types |
+|------|-------------|---------------------|
+| Full-document (`is_whole: true`) | Omit `anchor` | `docx`, `doc`, wiki resolving to `doc`/`docx` |
+| Selection-based (local) | Include `anchor.block_id` | `docx` and wiki resolving to `docx` only |
+
+**Wiki links:** A `/wiki/TOKEN` URL cannot be used directly as `file_token`. Resolve it first (see Common Pitfalls).
 
 ---
 
@@ -351,9 +412,15 @@ lark-cli drive +add-comment \
 
 Retrieve paginated comment cards for a document.
 
-**Method/Path:** `GET /open-apis/drive/v1/files/:file_token/comments`
+- **Method:** GET
+- **Path:** `/open-apis/drive/v1/files/:file_token/comments`
 
-**Params:**
+```bash
+nyxid proxy request api-lark-bot \
+  "/open-apis/drive/v1/files/doxcn_xxx/comments?file_type=docx&page_size=50"
+```
+
+**Query params:**
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -362,13 +429,6 @@ Retrieve paginated comment cards for a document.
 | `is_solved` | No | Filter resolved comments |
 | `page_size` | No | Default 10, max 100 |
 | `page_token` | No | Pagination cursor |
-
-**CLI:**
-
-```bash
-lark-cli drive file.comments list \
-  --params '{"file_token":"doxcn_xxx","file_type":"docx","page_size":50}'
-```
 
 **Response:**
 
@@ -402,7 +462,7 @@ lark-cli drive file.comments list \
 - **Number of comment cards** = `items.length`
 - **Number of replies** (excluding original comment) = sum of all `reply_list.replies.length` minus `items.length`
 - **Total interactions** = sum of all `reply_list.replies.length`
-- If `item.has_more=true`, call `drive file.comment.replys list` to paginate that card's replies before counting
+- If `item.has_more=true`, paginate that card's replies before counting (see Reply to comment)
 
 ---
 
@@ -410,20 +470,23 @@ lark-cli drive file.comments list \
 
 Add a reply to an existing comment card.
 
-**Method/Path:** `POST /open-apis/drive/v1/files/:file_token/comments/:comment_id/replies`
-
-**CLI:**
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/files/:file_token/comments/:comment_id/replies`
 
 ```bash
-lark-cli drive file.comment.replys create \
-  --params '{"file_token":"doxcn_xxx","comment_id":"cmt_xxx"}' \
-  --data '{"content":{"elements":[{"type":"text","text":"Reply content"}]}}'
+nyxid proxy request api-lark-bot \
+  "/open-apis/drive/v1/files/doxcn_xxx/comments/cmt_xxx/replies" \
+  -m POST -d '{
+    "content": {
+      "elements": [{"type":"text","text":"Reply content"}]
+    }
+  }'
 ```
 
 **Restrictions (check before replying):**
 
-- `is_whole=true` (full-document comment) — replies not supported
-- `is_solved=true` (resolved comment) — replies not supported
+- `is_whole=true` (full-document comment) -- replies not supported
+- `is_solved=true` (resolved comment) -- replies not supported
 
 Do not automatically find another comment to reply to if the target is restricted; surface the restriction to the user instead.
 
@@ -431,66 +494,70 @@ Do not automatically find another comment to reply to if the target is restricte
 
 ### Export document (async with polling)
 
-Export a `doc` / `docx` / `sheet` / `bitable` to a local file. The operation is async; the shortcut polls automatically.
+Export a `doc` / `docx` / `sheet` / `bitable` to a downloadable file. The operation is async: create task, poll, download.
 
-**Shortcut:**
+**Step 1 -- Create export task:**
+
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/export_tasks`
 
 ```bash
-# Export docx as PDF
-lark-cli drive +export \
-  --token "<DOCX_TOKEN>" \
-  --doc-type docx \
-  --file-extension pdf
-
-# Export sheet as xlsx
-lark-cli drive +export \
-  --token "<SHEET_TOKEN>" \
-  --doc-type sheet \
-  --file-extension xlsx \
-  --output-dir ./exports
-
-# Export sheet/bitable as CSV (sub_id required)
-lark-cli drive +export \
-  --token "<SHEET_TOKEN>" \
-  --doc-type sheet \
-  --file-extension csv \
-  --sub-id "<SUB_ID>"
+nyxid proxy request api-lark-bot /open-apis/drive/v1/export_tasks \
+  -m POST -d '{
+    "file_extension": "pdf",
+    "token": "DOCX_TOKEN",
+    "type": "docx"
+  }'
 ```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `file_extension` | Yes | Target format (`pdf` / `docx` / `xlsx` / `csv` / `markdown`) |
+| `token` | Yes | Source document token |
+| `type` | Yes | Source document type (`doc` / `docx` / `sheet` / `bitable`) |
+| `sub_id` | Conditional | Required when exporting sheet/bitable as CSV |
 
 **Supported format matrix:**
 
-| `--doc-type` | `--file-extension` |
-|---|---|
+| `type` | `file_extension` |
+|--------|------------------|
 | `doc` | `docx` / `pdf` |
 | `docx` | `docx` / `pdf` / `markdown` |
 | `sheet` | `xlsx` / `csv` |
 | `bitable` | `xlsx` / `csv` |
 
-If the built-in poll (10 × 5 s) times out before completion, the shortcut returns `ready=false`, `timed_out=true`, `ticket`, and `next_command`. Continue:
+**Step 2 -- Poll task status:**
 
 ```bash
-# Step 2: poll task
-lark-cli drive +task_result \
-  --scenario export \
-  --ticket "<TICKET>" \
-  --file-token "<SOURCE_DOC_TOKEN>"
-
-# Step 3: download result
-lark-cli drive +export-download \
-  --file-token "<EXPORTED_FILE_TOKEN>" \
-  --output-dir ./exports
+nyxid proxy request api-lark-bot \
+  "/open-apis/drive/v1/export_tasks/TICKET?token=DOCX_TOKEN"
 ```
 
-**Raw API:** `POST /open-apis/drive/v1/export_tasks`
+Poll until `result.job_status == 0` (success). The response contains `result.file_token`.
 
-**Body:**
+**Step 3 -- Download the exported file (binary, use curl):**
 
-| Field | Required | Description |
-|-------|----------|-------------|
-| `file_extension` | Yes | Target format |
-| `token` | Yes | Source document token |
-| `type` | Yes | Source document type |
-| `sub_id` | Conditional | Required when exporting sheet/bitable as CSV |
+```bash
+curl -o ./export.pdf \
+  "https://nyx-api.chrono-ai.fun/api/v1/proxy/s/api-lark-bot/open-apis/drive/v1/export_tasks/file/EXPORTED_FILE_TOKEN/download" \
+  -H "Authorization: Bearer $NYXID_TOKEN"
+```
+
+**Examples:**
+
+```bash
+# Export docx as PDF
+nyxid proxy request api-lark-bot /open-apis/drive/v1/export_tasks \
+  -m POST -d '{"file_extension":"pdf","token":"DOCX_TOKEN","type":"docx"}'
+
+# Export sheet as xlsx
+nyxid proxy request api-lark-bot /open-apis/drive/v1/export_tasks \
+  -m POST -d '{"file_extension":"xlsx","token":"SHEET_TOKEN","type":"sheet"}'
+
+# Export sheet as CSV (sub_id required)
+nyxid proxy request api-lark-bot /open-apis/drive/v1/export_tasks \
+  -m POST -d '{"file_extension":"csv","token":"SHEET_TOKEN","type":"sheet","sub_id":"SUB_ID"}'
+```
 
 ---
 
@@ -498,31 +565,56 @@ lark-cli drive +export-download \
 
 Import a local file and convert it to a Lark cloud document (`docx` / `sheet` / `bitable`).
 
-**Shortcut:**
+The import flow is: upload file (binary) -> create import task -> poll for completion.
+
+**Step 1 -- Upload the file (binary, use curl):**
 
 ```bash
-lark-cli drive +import --file ./README.md --type docx
-lark-cli drive +import --file ./data.xlsx --type sheet
-lark-cli drive +import --file ./data.csv --type bitable --folder-token <FOLDER_TOKEN> --name "Import"
+curl -X POST "https://nyx-api.chrono-ai.fun/api/v1/proxy/s/api-lark-bot/open-apis/drive/v1/files/upload_all" \
+  -H "Authorization: Bearer $NYXID_TOKEN" \
+  -F "file=@./README.md" \
+  -F "file_name=README.md" \
+  -F "parent_type=explorer" \
+  -F "parent_node=FOLDER_TOKEN" \
+  -F "size=2048"
 ```
+
+**Step 2 -- Create import task:**
+
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/import_tasks`
+
+```bash
+nyxid proxy request api-lark-bot /open-apis/drive/v1/import_tasks \
+  -m POST -d '{
+    "file_extension": "md",
+    "file_token": "FILE_TOKEN_FROM_UPLOAD",
+    "type": "docx",
+    "file_name": "README",
+    "point": {
+      "mount_type": 1,
+      "mount_key": "FOLDER_TOKEN"
+    }
+  }'
+```
+
+**Step 3 -- Poll import task:**
+
+```bash
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/import_tasks/TICKET"
+```
+
+On success, returns `result.token` and `result.url` for the created cloud document.
 
 **Supported conversions:**
 
 | Local extension | Import as |
-|---|---|
+|-----------------|-----------|
 | `.docx` `.doc` `.txt` `.md` `.html` | `docx` |
 | `.xlsx` `.csv` | `sheet` or `bitable` |
 | `.xls` | `sheet` |
 
-**Size limits:** `.docx`/`.doc` → 600 MB; `.xlsx` → 800 MB; `.txt`/`.md`/`.html`/`.csv`/`.xls` → 20 MB; `.csv` to `bitable` → 100 MB.
-
-The shortcut runs the full flow internally: upload → create import task → poll. If polling times out:
-
-```bash
-lark-cli drive +task_result --scenario import --ticket <TICKET>
-```
-
-On success, `task_result` returns `token` and `url` for the created cloud document.
+**Size limits:** `.docx`/`.doc` -> 600 MB; `.xlsx` -> 800 MB; `.txt`/`.md`/`.html`/`.csv`/`.xls` -> 20 MB; `.csv` to `bitable` -> 100 MB.
 
 ---
 
@@ -530,9 +622,18 @@ On success, `task_result` returns `token` and `url` for the created cloud docume
 
 **Add a collaborator:**
 
-`POST /open-apis/drive/v1/permissions/:token/members`
+- **Method:** POST
+- **Path:** `/open-apis/drive/v1/permissions/:token/members`
 
-**Body:**
+```bash
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/permissions/doxcn_xxx/members?type=docx" \
+  -m POST -d '{
+    "member_type": "openid",
+    "member_id": "ou_xxx",
+    "perm": "full_access",
+    "type": "docx"
+  }'
+```
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -541,21 +642,14 @@ On success, `task_result` returns `token` and `url` for the created cloud docume
 | `perm` | Yes | `"view"` / `"edit"` / `"full_access"` |
 | `type` | Yes | File type (e.g. `"docx"`) |
 
-**CLI:**
-
-```bash
-lark-cli drive permission.members create \
-  --params '{"token":"doxcn_xxx","type":"docx"}' \
-  --data '{"member_type":"openid","member_id":"ou_xxx","perm":"full_access","type":"docx"}'
-```
-
 **Check if user has permission:**
 
-`GET /open-apis/drive/v1/permissions/:token/members/auth`
+- **Method:** GET
+- **Path:** `/open-apis/drive/v1/permissions/:token/members/auth`
 
 ```bash
-lark-cli drive permission.members auth \
-  --params '{"token":"doxcn_xxx","type":"docx","action":"edit"}'
+nyxid proxy request api-lark-bot \
+  "/open-apis/drive/v1/permissions/doxcn_xxx/members/auth?type=docx&action=edit"
 ```
 
 **Required scopes:**
@@ -572,34 +666,44 @@ lark-cli drive permission.members auth \
 
 **Comment modes: full-document vs selection-based**
 
-- Full-document comments (`is_whole=true`) are created by omitting `anchor` (or passing `--full-comment`). They work on `docx`, `doc`, and wiki links resolving to either.
-- Selection-based comments require `anchor.block_id` (via `--selection-with-ellipsis` or `--block-id`). They only work on `docx` (or wiki resolving to `docx`). Old `doc` URLs do not support selection-based comments.
+- Full-document comments (`is_whole=true`) are created by omitting `anchor`. They work on `docx`, `doc`, and wiki links resolving to either.
+- Selection-based comments require `anchor.block_id`. They only work on `docx` (or wiki resolving to `docx`). Old `doc` URLs do not support selection-based comments.
 
 **Resolved comments and full-document comments do not support replies**
 
-Before calling `file.comment.replys create`, check `is_solved` and `is_whole`. If either is `true`, surface the restriction to the user — do not silently pick a different comment.
+Before replying to a comment, check `is_solved` and `is_whole`. If either is `true`, surface the restriction to the user -- do not silently pick a different comment.
 
-**Export is async: create task → poll → download**
+**Export is async: create task -> poll -> download**
 
-`drive +export` polls automatically but has a finite window. Always handle the `timed_out=true` path:
+Always handle the full three-step flow:
 
-1. `drive +export` — if complete, downloads locally; otherwise returns `ticket`
-2. `drive +task_result --scenario export --ticket <T> --file-token <F>`
-3. `drive +export-download --file-token <EXPORTED_TOKEN>`
+1. `POST /open-apis/drive/v1/export_tasks` -- create the task, get `ticket`
+2. `GET /open-apis/drive/v1/export_tasks/TICKET?token=SOURCE_TOKEN` -- poll until `job_status == 0`, get `file_token`
+3. Download the exported file via curl (binary)
 
 **Wiki links must be resolved before use**
 
 A `/wiki/TOKEN` URL cannot be used directly as `file_token`. Resolve it first:
 
 ```bash
-lark-cli wiki spaces get_node --params '{"token":"wiki_token"}'
+nyxid proxy request api-lark-bot "/open-apis/wiki/v2/spaces/get_node?token=WIKI_TOKEN"
 # Returns node.obj_type and node.obj_token — use obj_token for subsequent Drive/Doc API calls
 ```
 
 **Comment counting semantics**
 
-`drive file.comments list` returns comment *cards* (`items`), not flat messages. Each card's first reply is the comment itself. Count cards as `items.length`; count replies as `Σ replies.length − items.length`; count total interactions as `Σ replies.length`. If a card has `has_more=true`, paginate `file.comment.replys list` for that card before summing.
+List comments returns comment *cards* (`items`), not flat messages. Each card's first reply is the comment itself. Count cards as `items.length`; count replies as `sum(replies.length) - items.length`; count total interactions as `sum(replies.length)`. If a card has `has_more=true`, paginate that card's replies before summing.
 
 **Import/export type constraints**
 
 Extension and target type must match. `.md` files cannot be imported as `sheet`. `.csv` cannot be imported as `docx`. Mismatch returns a validation error before upload.
+
+**Binary operations require curl**
+
+The `nyxid proxy request` command sends JSON bodies. For operations that require `multipart/form-data` (file upload) or return binary streams (file download, export download), use curl with the NyxID proxy URL directly:
+
+```
+https://nyx-api.chrono-ai.fun/api/v1/proxy/s/api-lark-bot/open-apis/drive/v1/...
+```
+
+Pass `Authorization: Bearer $NYXID_TOKEN` as the auth header.
