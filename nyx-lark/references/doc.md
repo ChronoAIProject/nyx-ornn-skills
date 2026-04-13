@@ -6,292 +6,359 @@ All Doc API calls use **USER identity**:
 nyxid proxy request api-lark /docx/v1/...
 ```
 
-The `lark-cli docs` commands use the user token by default. Wiki resolution uses `lark-cli wiki`.
-
 ---
 
 ## API Reference
 
-### Create document from content
+### Create document
 
-Create a new Lark cloud document from Lark-flavored Markdown content.
+Create a new Lark cloud document.
 
-**Shortcut:**
+**Method/Path:** `POST /docx/v1/documents`
 
 ```bash
-# Create in personal space root
-lark-cli docs +create --title "Project Plan" --markdown "## Goals\n\n- Goal 1\n- Goal 2"
-
 # Create in a specific Drive folder
-lark-cli docs +create --title "Meeting Notes" --folder-token fldcnXXXX \
-  --markdown "## Agenda\n\n1. Status\n2. Plan"
+nyxid proxy request api-lark /docx/v1/documents \
+  -m POST -d '{"title":"Project Plan","folder_token":"fldcnXXXX"}'
 
-# Create under a wiki node
-lark-cli docs +create --title "Tech Spec" --wiki-node wikcnXXXX \
-  --markdown "## API Overview"
-
-# Create in a wiki space root
-lark-cli docs +create --title "Overview" --wiki-space 7000000000000000000 \
-  --markdown "## Project Overview"
-
-# Create in personal knowledge base
-lark-cli docs +create --title "Notes" --wiki-space my_library --markdown "## Notes"
+# Create without specifying folder (personal space root)
+nyxid proxy request api-lark /docx/v1/documents \
+  -m POST -d '{"title":"Meeting Notes"}'
 ```
 
-**Parameters:**
+**Body:**
 
-| Param | Required | Description |
+| Field | Required | Description |
 |-------|----------|-------------|
-| `--markdown` | Yes | Document body in Lark-flavored Markdown |
-| `--title` | No | Document title |
-| `--folder-token` | No | Drive folder token (mutually exclusive with `--wiki-node`, `--wiki-space`) |
-| `--wiki-node` | No | Wiki node token or URL (mutually exclusive with `--folder-token`, `--wiki-space`) |
-| `--wiki-space` | No | Wiki space ID; special value `my_library` = personal knowledge base |
-
-**Priority:** `--wiki-node` > `--wiki-space` > `--folder-token`
+| `title` | No | Document title |
+| `folder_token` | No | Drive folder token; omit for personal space root |
 
 **Response:**
 
 ```json
 {
-  "doc_id": "doxcnXXXXXXXXXX",
-  "doc_url": "https://example.feishu.cn/docx/doxcnXXXXXXXXXX",
-  "message": "Document created successfully"
+  "code": 0,
+  "data": {
+    "document": {
+      "document_id": "doxcnXXXXXXXXXX",
+      "revision_id": 1,
+      "title": "Project Plan"
+    }
+  }
 }
 ```
 
-**Note:** When the document is created under `--wiki-node` or `--wiki-space`, `doc_url` may be a `/wiki/...` link. For follow-up operations that need a `docx` token (e.g. `docs +media-insert`), use `doc_id`, not `doc_url`.
+**To create under a wiki node**, create the document first, then use the Wiki API to move it:
 
-When created as bot, the shortcut automatically grants the current user `full_access`. If no user identity is available, it reports the authorization was not completed.
+```bash
+# Step 1: Create the document
+nyxid proxy request api-lark /docx/v1/documents \
+  -m POST -d '{"title":"Tech Spec"}'
+
+# Step 2: Move into wiki space as a node
+nyxid proxy request api-lark /wiki/v2/spaces/7000000000000000000/nodes \
+  -m POST -d '{"obj_type":"docx","obj_token":"doxcnXXXXXXXXXX","parent_node_token":"wikcnXXXX"}'
+```
 
 ---
 
-### Get document content
+### Get document metadata
 
-Fetch the content of an existing document as Lark-flavored Markdown.
+Retrieve document title and revision info.
 
-**Shortcut:**
-
-```bash
-# By URL
-lark-cli docs +fetch --doc "https://xxx.feishu.cn/docx/Z1Fjxxx"
-
-# By token
-lark-cli docs +fetch --doc Z1Fjxxx
-
-# Wiki URL (shortcut resolves automatically)
-lark-cli docs +fetch --doc "https://xxx.feishu.cn/wiki/Z1Fjxxx"
-
-# Paginated fetch for large documents
-lark-cli docs +fetch --doc Z1Fjxxx --offset 0 --limit 50
-
-# Human-readable output
-lark-cli docs +fetch --doc Z1Fjxxx --format pretty
-```
-
-**Parameters:**
-
-| Param | Required | Description |
-|-------|----------|-------------|
-| `--doc` | Yes | Document URL or token. Supports `/docx/` and `/wiki/` links. |
-| `--offset` | No | Pagination offset |
-| `--limit` | No | Page size |
-| `--format` | No | `json` (default, includes `title`/`markdown`/`has_more`) or `pretty` |
-
-**Response (JSON format):**
-
-```json
-{
-  "title": "Document Title",
-  "markdown": "## Section\n\nContent...\n<image token=\"Z1Fjxxx\" width=\"800\"/>\n",
-  "has_more": false,
-  "next_offset": null
-}
-```
-
-Media in the returned Markdown appears as HTML tags:
-
-- Images: `<image token="Z1Fjxxx" width="..." height="..." align="center"/>`
-- Files: `<view type="1"><file token="Z1Fjxxx" name="spec.pdf"/></view>`
-- Whiteboards: `<whiteboard token="wbcnxxx"/>`
-
-To download media, extract the `token` and use `docs +media-download`.
-
----
-
-### Update document (append / overwrite / replace / insert / delete)
-
-Update an existing document. Supports 7 modes. Prefer targeted modes over `overwrite` to avoid losing images, comments, and other embedded content.
-
-**Shortcut:**
+**Method/Path:** `GET /docx/v1/documents/{document_id}`
 
 ```bash
-# Append to end
-lark-cli docs +update --doc "<doc_id_or_url>" --mode append \
-  --markdown "## New Section\n\nContent"
-
-# Replace a range (content-based selection)
-lark-cli docs +update --doc "<doc_id>" --mode replace_range \
-  --selection-with-ellipsis "old heading...old ending" \
-  --markdown "## New Heading\n\nNew content"
-
-# Replace a range (title-based selection — replaces entire section)
-lark-cli docs +update --doc "<doc_id>" --mode replace_range \
-  --selection-by-title "## Feature Description" \
-  --markdown "## Feature Description\n\nUpdated content"
-
-# Replace all occurrences of a string
-lark-cli docs +update --doc "<doc_id>" --mode replace_all \
-  --selection-with-ellipsis "Alice" \
-  --markdown "Bob"
-
-# Insert before matched content
-lark-cli docs +update --doc "<doc_id>" --mode insert_before \
-  --selection-with-ellipsis "## Danger Zone" \
-  --markdown "> Warning: proceed carefully"
-
-# Insert after matched content
-lark-cli docs +update --doc "<doc_id>" --mode insert_after \
-  --selection-with-ellipsis "code example" \
-  --markdown "**Expected output:** result = 42"
-
-# Delete a section
-lark-cli docs +update --doc "<doc_id>" --mode delete_range \
-  --selection-by-title "## Deprecated Section"
-
-# Full overwrite (destructive — loses images, comments, history)
-lark-cli docs +update --doc "<doc_id>" --mode overwrite \
-  --markdown "# New Document\n\nAll-new content"
-
-# Update title at the same time as content
-lark-cli docs +update --doc "<doc_id>" --mode append \
-  --markdown "## Changelog" --new-title "Document v2.0"
+nyxid proxy request api-lark /docx/v1/documents/doxcnXXXXXXXXXX
 ```
-
-**Modes:**
-
-| Mode | Description | `--markdown` required |
-|------|-------------|----------------------|
-| `append` | Append to end | Yes |
-| `replace_range` | Replace matched range | Yes |
-| `replace_all` | Replace all occurrences of a string | Yes (can be `""` to delete) |
-| `insert_before` | Insert before matched range | Yes |
-| `insert_after` | Insert after matched range | Yes |
-| `delete_range` | Delete matched range | No |
-| `overwrite` | Clear and rewrite entire document | Yes |
-
-**Selection options (for modes that need a target):**
-
-- `--selection-with-ellipsis "start...end"` — range match; `"exact text"` for single match
-- `--selection-by-title "## Section Title"` — selects entire section from heading to next same-or-higher heading
-- The two are mutually exclusive.
 
 **Response:**
 
 ```json
 {
-  "success": true,
-  "doc_id": "doxcnXXX",
-  "mode": "append",
-  "board_tokens": ["wbcnxxx"],
-  "message": "Document updated successfully (append mode)",
-  "log_id": "..."
+  "code": 0,
+  "data": {
+    "document": {
+      "document_id": "doxcnXXXXXXXXXX",
+      "revision_id": 5,
+      "title": "Project Plan"
+    }
+  }
 }
 ```
 
-`board_tokens` is only present when the update created new whiteboards. Use those tokens for subsequent whiteboard editing.
-
 ---
 
-### Upload media to document (4-step orchestration)
+### Get document raw content
 
-Insert a local image or file at the end of a document. The `docs +media-insert` shortcut orchestrates all four steps: create block → upload file → set token → verify.
+Fetch the full content of a document.
 
-**Shortcut:**
+**Method/Path:** `GET /docx/v1/documents/{document_id}/raw_content`
 
 ```bash
-# Insert image (default)
-lark-cli docs +media-insert --doc doxcnXXX --file ./image.png
-
-# Also accepts docx URL (extracts document_id automatically)
-lark-cli docs +media-insert \
-  --doc "https://xxx.feishu.cn/docx/doxcnXXX" \
-  --file ./image.png
-
-# Insert non-image file
-lark-cli docs +media-insert --doc doxcnXXX --file ./spec.pdf --type file
-
-# Image alignment and caption
-lark-cli docs +media-insert \
-  --doc doxcnXXX \
-  --file ./architecture.png \
-  --align center \
-  --caption "Architecture diagram"
+nyxid proxy request api-lark /docx/v1/documents/doxcnXXXXXXXXXX/raw_content
 ```
-
-**Parameters:**
-
-| Param | Required | Description |
-|-------|----------|-------------|
-| `--doc` | Yes | Document ID or `/docx/<id>` URL. **Does not accept `/wiki/...` URLs** — use `doc_id` from `+create` instead. |
-| `--file` | Yes | Local file path (max 20 MB) |
-| `--type` | No | `image` (default) or `file` |
-| `--align` | No | Images only: `left` / `center` (default) / `right` |
-| `--caption` | No | Images only: caption text |
 
 **Response:**
 
 ```json
 {
-  "document_id": "doxcnXXX",
-  "block_id": "doxcnXXX_block_yyy",
-  "file_token": "boxbc_zzz",
-  "file_name": "image.png",
-  "type": "image"
+  "code": 0,
+  "data": {
+    "content": "Document Title\nSection heading\nBody text..."
+  }
 }
 ```
 
-**Image insertion decision:**
+---
 
-| Situation | Approach |
-|-----------|----------|
-| Public URL available | Use `<image url="https://..."/>` directly in `--markdown` of `+create` or `+update` |
-| Local file | Use `docs +media-insert` after document exists |
+### List blocks
+
+List all blocks in a document, with pagination.
+
+**Method/Path:** `GET /docx/v1/documents/{document_id}/blocks`
+
+```bash
+# First page
+nyxid proxy request api-lark "/docx/v1/documents/doxcnXXXXXXXXXX/blocks?page_size=50"
+
+# Paginated
+nyxid proxy request api-lark "/docx/v1/documents/doxcnXXXXXXXXXX/blocks?page_size=50&page_token=xxx"
+```
+
+**Query params:**
+
+| Param | Required | Description |
+|-------|----------|-------------|
+| `document_revision_id` | No | Specific revision; default latest |
+| `page_size` | No | Max blocks per page (default 500) |
+| `page_token` | No | Pagination cursor |
+
+**Response:**
+
+```json
+{
+  "code": 0,
+  "data": {
+    "items": [
+      {
+        "block_id": "doxcnXXX_blk_yyy",
+        "block_type": 2,
+        "text": { "elements": [{ "text_run": { "content": "Hello" } }] }
+      }
+    ],
+    "has_more": false,
+    "page_token": ""
+  }
+}
+```
+
+**Block types:** 1 = Page, 2 = Text, 3 = Heading1, 4 = Heading2, ..., 14 = Table, 18 = Image, 23 = File, 27 = Code, etc.
+
+---
+
+### Get a single block
+
+**Method/Path:** `GET /docx/v1/documents/{document_id}/blocks/{block_id}`
+
+```bash
+nyxid proxy request api-lark /docx/v1/documents/doxcnXXXXXXXXXX/blocks/doxcnXXX_blk_yyy
+```
+
+---
+
+### Update a block
+
+Update content or properties of an existing block.
+
+**Method/Path:** `PATCH /docx/v1/documents/{document_id}/blocks/{block_id}`
+
+```bash
+# Update a text block's content
+nyxid proxy request api-lark /docx/v1/documents/doxcnXXXXXXXXXX/blocks/doxcnXXX_blk_yyy \
+  -m PATCH -d '{
+    "update_text_elements": {
+      "elements": [
+        {
+          "text_run": {
+            "content": "Updated content here"
+          }
+        }
+      ]
+    }
+  }'
+```
+
+**Body fields (pick one operation per request):**
+
+| Field | Description |
+|-------|-------------|
+| `update_text_elements` | Replace text block content with new elements |
+| `update_table_property` | Update table properties (column width, etc.) |
+| `insert_table_row` | Insert rows into a table block |
+| `insert_table_column` | Insert columns into a table block |
+| `merge_table_cells` | Merge cells in a table block |
+| `unmerge_table_cells` | Unmerge cells in a table block |
+| `delete_table_rows` | Delete rows from a table block |
+| `delete_table_columns` | Delete columns from a table block |
+
+---
+
+### Create a child block (append content)
+
+Add new blocks as children of an existing block. Use the Page block (root) to append to the end of the document.
+
+**Method/Path:** `POST /docx/v1/documents/{document_id}/blocks/{block_id}/children`
+
+```bash
+# Append a text paragraph to the document (block_id = document_id for root)
+nyxid proxy request api-lark /docx/v1/documents/doxcnXXXXXXXXXX/blocks/doxcnXXXXXXXXXX/children \
+  -m POST -d '{
+    "children": [
+      {
+        "block_type": 2,
+        "text": {
+          "elements": [
+            { "text_run": { "content": "New paragraph text" } }
+          ]
+        }
+      }
+    ]
+  }'
+
+# Append a heading
+nyxid proxy request api-lark /docx/v1/documents/doxcnXXXXXXXXXX/blocks/doxcnXXXXXXXXXX/children \
+  -m POST -d '{
+    "children": [
+      {
+        "block_type": 3,
+        "heading1": {
+          "elements": [
+            { "text_run": { "content": "New Section" } }
+          ]
+        }
+      }
+    ],
+    "index": -1
+  }'
+```
+
+**Body:**
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `children` | Yes | Array of block objects to insert |
+| `index` | No | Insert position among siblings; `-1` or omit to append at end |
+
+---
+
+### Delete a block
+
+Delete a block from the document.
+
+**Method/Path:** `DELETE /docx/v1/documents/{document_id}/blocks/{block_id}`
+
+```bash
+nyxid proxy request api-lark /docx/v1/documents/doxcnXXXXXXXXXX/blocks/doxcnXXX_blk_yyy \
+  -m DELETE
+```
+
+---
+
+### Batch update blocks
+
+Perform multiple block operations in a single request.
+
+**Method/Path:** `PATCH /docx/v1/documents/{document_id}/blocks/batch_update`
+
+```bash
+nyxid proxy request api-lark /docx/v1/documents/doxcnXXXXXXXXXX/blocks/batch_update \
+  -m PATCH -d '{
+    "requests": [
+      {
+        "block_id": "doxcnXXX_blk_aaa",
+        "update_text_elements": {
+          "elements": [{ "text_run": { "content": "Updated A" } }]
+        }
+      },
+      {
+        "block_id": "doxcnXXX_blk_bbb",
+        "update_text_elements": {
+          "elements": [{ "text_run": { "content": "Updated B" } }]
+        }
+      }
+    ]
+  }'
+```
+
+---
+
+### Upload media to document
+
+Upload an image or file to a document block. This is a two-step process: create a media block, then upload content.
+
+**Step 1: Create an image/file block** (use "Create a child block" above with `block_type` 18 for image or 23 for file)
+
+**Step 2: Upload media**
+
+**Method/Path:** `POST /docx/v1/medias/upload_all`
+
+```bash
+# Upload an image (multipart form)
+nyxid proxy request api-lark /docx/v1/medias/upload_all \
+  -m POST \
+  -F "file=@./image.png" \
+  -F "file_name=image.png" \
+  -F "parent_type=docx_image" \
+  -F "parent_node=doxcnXXXXXXXXXX" \
+  -F "size=102400"
+
+# Upload a file attachment
+nyxid proxy request api-lark /docx/v1/medias/upload_all \
+  -m POST \
+  -F "file=@./spec.pdf" \
+  -F "file_name=spec.pdf" \
+  -F "parent_type=docx_file" \
+  -F "parent_node=doxcnXXXXXXXXXX" \
+  -F "size=204800"
+```
+
+**Form fields:**
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `file` | Yes | The file to upload (max 20 MB) |
+| `file_name` | Yes | File name |
+| `parent_type` | Yes | `docx_image` or `docx_file` |
+| `parent_node` | Yes | Document ID |
+| `size` | Yes | File size in bytes |
+
+**Response:**
+
+```json
+{
+  "code": 0,
+  "data": {
+    "file_token": "boxbc_zzz"
+  }
+}
+```
+
+After uploading, update the image/file block to set the `file_token` using the PATCH block API.
 
 ---
 
 ### Download media from document
 
-Download an image, file, or whiteboard thumbnail from a document.
+Download an image or file embedded in a document.
 
-**Shortcut:**
+**Method/Path:** `GET /docx/v1/medias/{file_token}/download`
 
 ```bash
-# Download image or file (type=media by default)
-lark-cli docs +media-download --token "Z1Fjxxx" --output ./asset
-
-# Explicit extension (skip auto-detect)
-lark-cli docs +media-download --token "Z1Fjxxx" --output ./asset.png
-
-# Download whiteboard thumbnail
-lark-cli docs +media-download --type whiteboard --token "wbcnxxx" --output ./board
+# Download and save to local file
+nyxid proxy request api-lark /docx/v1/medias/boxbc_zzz/download \
+  -o ./downloaded_image.png
 ```
-
-**Parameters:**
-
-| Param | Required | Description |
-|-------|----------|-------------|
-| `--token` | Yes | `file_token` for images/files; `whiteboard_id` for whiteboards |
-| `--output` | Yes | Local output path. Extension auto-detected from `Content-Type` if not provided. |
-| `--type` | No | `media` (default) or `whiteboard` |
-
-**Token sources** from `docs +fetch` output:
-
-| Tag in Markdown | Token field |
-|-----------------|-------------|
-| `<image token="xxx" .../>` | `token` attribute |
-| `<file token="xxx" name="..."/>` | `token` attribute |
-| `<whiteboard token="xxx"/>` | `token` attribute |
 
 ---
 
@@ -302,32 +369,60 @@ lark-cli docs +media-download --type whiteboard --token "wbcnxxx" --output ./boa
 A `/wiki/TOKEN` URL cannot be used directly as a document token. Resolve it first:
 
 ```bash
-lark-cli wiki spaces get_node --params '{"token":"wiki_token"}'
+nyxid proxy request api-lark /wiki/v2/spaces/get_node \
+  -m POST -d '{"token":"wiki_token"}'
 ```
 
-This returns `node.obj_type` and `node.obj_token`. Use `obj_token` for all subsequent Doc API calls. Only proceed with `docx.*` APIs when `obj_type == "docx"`.
+This returns `node.obj_type` and `node.obj_token`. Use `obj_token` for all subsequent Doc API calls. Only proceed with `docx` APIs when `obj_type == "docx"`.
 
 | `obj_type` | Use API |
 |------------|---------|
-| `docx` | `docs +fetch` / `docs +update` |
-| `doc` | `drive file.comments.*` only |
-| `sheet` | `lark-sheets` |
-| `bitable` | `lark-base` |
+| `docx` | `/docx/v1/documents/...` |
+| `doc` | `/drive/v1/files/:token/comments` only |
+| `sheet` | Sheets API |
+| `bitable` | Base API |
 
-**Different doc types are handled differently**
+**Block-level editing, not Markdown**
 
-`/docx/` and `/doc/` URLs both yield `file_token` directly. Only `/wiki/` requires resolution. The `+create`, `+fetch`, and `+update` shortcuts handle `/docx/` and `/wiki/` transparently; for `+media-insert`, avoid passing a `/wiki/` URL directly — use the `doc_id` returned by `+create` instead.
+The Lark Doc API operates on blocks (structured JSON), not Markdown. To update document content:
+
+1. List blocks to find the target: `GET /docx/v1/documents/{id}/blocks`
+2. Update the specific block: `PATCH /docx/v1/documents/{id}/blocks/{block_id}`
+3. Or append new blocks: `POST /docx/v1/documents/{id}/blocks/{block_id}/children`
+
+There is no Markdown-in/Markdown-out API. The `raw_content` endpoint returns plain text, not Markdown.
 
 **Media insert is a multi-step operation**
 
-`docs +media-insert` runs four internal steps: create a placeholder block → upload the file → set the `file_token` on the block → verify. If interrupted, the document may contain an empty block. Re-run the command or clean up manually.
+Inserting media requires: create a placeholder block (image or file type) -> upload the file via `/docx/v1/medias/upload_all` -> update the block to set the `file_token`. If interrupted, the document may contain an empty block.
 
-`docs +update` can insert public-URL images inline in Markdown (`<image url="..."/>`); for local files, always use `docs +media-insert` as the second step after creating/fetching the document.
+**Overwriting the entire document is destructive**
 
-**overwrite destroys embedded content**
+To "overwrite" a document, you must delete all child blocks of the root page block and then create new children. This destroys images, whiteboard tokens, comments, and embedded tables. Prefer targeted block updates or appends whenever possible.
 
-Using `--mode overwrite` clears the entire document and rewrites it from the provided Markdown. Images, whiteboard tokens, comments, and embedded tables become unrecoverable. Use targeted modes (`replace_range`, `append`, `insert_before/after`) instead. Only use `overwrite` when a full rebuild is intentional and the risks are acceptable.
+**Block types reference**
 
-**Whiteboard tokens are opaque**
+| Type ID | Name | Notes |
+|---------|------|-------|
+| 1 | Page | Root block; `block_id` = `document_id` |
+| 2 | Text | Paragraph |
+| 3 | Heading1 | |
+| 4 | Heading2 | |
+| 5 | Heading3 | |
+| 6 | Heading4 | |
+| 7 | Heading5 | |
+| 8 | Heading6 | |
+| 9 | Heading7 | |
+| 10 | Heading8 | |
+| 11 | Heading9 | |
+| 12 | Bullet | Unordered list item |
+| 13 | Ordered | Ordered list item |
+| 14 | Table | Table container |
+| 15 | TableCell | Cell within a table |
+| 18 | Image | Requires `file_token` |
+| 23 | File | Requires `file_token` |
+| 27 | Code | Code block |
 
-`docs +update` can create new blank whiteboards (`<whiteboard type="blank"></whiteboard>`); the result includes `board_tokens`. The whiteboard content cannot be read back as Markdown — only a thumbnail can be downloaded via `docs +media-download --type whiteboard`. To edit whiteboard content, use the `lark-whiteboard` skill with the board token.
+**Migration note**
+
+This reference uses `nyxid proxy request api-lark` (NyxID proxy with user identity) for all commands. The older `lark-cli docs +create/+fetch/+update/+media-insert/+media-download` shortcuts are replaced by direct Lark OpenAPI calls through NyxID. The key difference: NyxID proxy sends raw API requests, so you work with block-level JSON structures instead of the Markdown abstraction that `lark-cli` provided.
