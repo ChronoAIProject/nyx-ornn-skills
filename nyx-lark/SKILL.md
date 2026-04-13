@@ -111,9 +111,70 @@ nyxid proxy request api-lark-bot /open-apis/im/v1/chats
 nyxid proxy request api-lark /calendar/v4/calendars
 ```
 
-If either returns a scope error, see Section 5 (Scope Troubleshooting).
+If either returns a scope error, see Section 6 (Scope Troubleshooting).
 
-## 4. lark-cli Migration Cheat Sheet
+## 4. Quick Recipes (end-to-end)
+
+These are the most common multi-step tasks. Follow in order.
+
+### Recipe A: Send a DM to someone by name
+
+```bash
+# Step 1: Find their open_id (list all org users from root department)
+nyxid proxy request api-lark-bot "/open-apis/contact/v3/users?user_id_type=open_id&department_id=0&page_size=50"
+# → scan data.items[] for the target name, extract open_id (ou_xxx)
+
+# Step 2: Send DM using open_id
+nyxid proxy request api-lark-bot "/open-apis/im/v1/messages?receive_id_type=open_id" \
+  -m POST -d '{"receive_id":"ou_xxx","msg_type":"text","content":"{\"text\":\"hello\"}"}'
+```
+
+**Do NOT** use `/contact/v3/users/me` for "send to myself" — it fails on scope. Use the department list above and match by name.
+
+### Recipe B: Check my schedule today
+
+```bash
+# Step 1: Get primary calendar ID
+nyxid proxy request api-lark /calendar/v4/calendars
+# → find the primary calendar in data.calendar_list[], extract calendar_id
+
+# Step 2: List today's events (replace timestamps — Unix seconds)
+# Example: 2026-04-13 00:00 SGT = 1776182400, 23:59 = 1776268799
+nyxid proxy request api-lark "/calendar/v4/calendars/CALENDAR_ID/events?start_time=1776182400&end_time=1776268799"
+```
+
+### Recipe C: Send a message to a group chat
+
+```bash
+# Step 1: Find the chat_id
+nyxid proxy request api-lark-bot /open-apis/im/v1/chats
+# → scan data.items[] for the target group name, extract chat_id (oc_xxx)
+
+# Step 2: Send message
+nyxid proxy request api-lark-bot "/open-apis/im/v1/messages?receive_id_type=chat_id" \
+  -m POST -d '{"receive_id":"oc_xxx","msg_type":"text","content":"{\"text\":\"hello\"}"}'
+```
+
+### Recipe D: Send a rich-text (post) message
+
+The `content` field is **double-encoded JSON** — a JSON string containing JSON.
+
+```bash
+nyxid proxy request api-lark-bot "/open-apis/im/v1/messages?receive_id_type=open_id" \
+  -m POST -d '{"receive_id":"ou_xxx","msg_type":"post","content":"{\"zh_cn\":{\"title\":\"Title\",\"content\":[[{\"tag\":\"text\",\"text\":\"Body text\"}]]}}"}'
+```
+
+### Critical pitfall: `content` double-encoding
+
+The `content` field in message send is always a **JSON string**, not a JSON object:
+- Wrong: `"content": {"text": "hello"}`
+- Right: `"content": "{\"text\":\"hello\"}"`
+
+This applies to all msg_types (text, post, image, file, interactive card).
+
+---
+
+## 5. lark-cli Migration Cheat Sheet
 
 Top 10 most common operations, showing lark-cli vs NyxID equivalent.
 
@@ -200,7 +261,7 @@ nyxid proxy request api-lark "/calendar/v4/freebusy/list" \
   -m POST -d '{"time_min":"1718280000","time_max":"1718366400","user_id":{"user_id":"ou_xxx","id_type":"open_id"}}'
 ```
 
-## 5. Scope Troubleshooting
+## 6. Scope Troubleshooting
 
 ### Bot scope missing
 
@@ -229,7 +290,7 @@ nyxid service add api-lark --oauth --scope "new,scopes,here"
 - After adding bot scopes, they take effect immediately. After adding user scopes, you must delete old OAuth tokens and re-authorize (the old refresh token remembers the original scope set).
 - A 404 on a seemingly valid path usually means the path prefix is wrong. Double-check Section 1 for the correct prefix convention per service.
 
-## 6. Pagination
+## 7. Pagination
 
 Most Lark list endpoints return paginated results. The pattern is consistent across all APIs:
 
@@ -244,7 +305,7 @@ nyxid proxy request api-lark-bot "/open-apis/im/v1/chats?page_token=xxx&page_siz
 
 Default page size is 20. Maximum is typically 50 or 100 depending on the endpoint. Check the specific API reference for limits.
 
-## 7. Reference Docs
+## 8. Reference Docs
 
 | File | Description |
 |------|-------------|
