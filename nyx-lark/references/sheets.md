@@ -11,11 +11,9 @@ To find a spreadsheet by name/keyword first, use Drive/Doc search to get the `sp
 
 ## Create spreadsheet
 
-```
-POST /open-apis/sheets/v3/spreadsheets
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets" -m POST -d '...'`
+- **Body:**
 ```json
 {
   "title": "My Spreadsheet",
@@ -29,9 +27,8 @@ After bot creation, grant the current user `full_access` via Drive permissions A
 
 ## Get spreadsheet info
 
-```
-GET /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}"`
 
 Returns title, sheet count, sheet IDs, and sheet names.
 
@@ -39,9 +36,8 @@ Returns title, sheet count, sheet IDs, and sheet names.
 
 ## Read cells
 
-```
-GET /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/values/{range}
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/values/{range}"`
 
 `range` format: `{sheet_id}!A1:C10` or just `A1:C10` for the first sheet.
 
@@ -49,11 +45,9 @@ Returns `valueRange.values` as a 2D array.
 
 ## Write cells (overwrite)
 
-```
-PUT /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/values
-```
-
-Body:
+- **Method:** PUT
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/values" -m PUT -d '...'`
+- **Body:**
 ```json
 {
   "valueRange": {
@@ -67,11 +61,9 @@ Overwrites the specified range. Does not shift existing data.
 
 ## Append rows
 
-```
-POST /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/values_append
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/values_append" -m POST -d '...'`
+- **Body:**
 ```json
 {
   "valueRange": {
@@ -88,11 +80,9 @@ Appends after the last row with data. `insertDataOption`: `INSERT_ROWS` (insert 
 
 ## Find / search cells
 
-```
-POST /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/find
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/find" -m POST -d '...'`
+- **Body:**
 ```json
 {
   "find_condition": {
@@ -114,11 +104,9 @@ Returns `matched_cells` array with addresses of matching cells.
 
 ### Step 1 — Create export task
 
-```
-POST /open-apis/drive/v1/export_tasks
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/drive/v1/export_tasks" -m POST -d '...'`
+- **Body:**
 ```json
 {
   "file_extension": "xlsx",
@@ -131,31 +119,27 @@ Body:
 
 ### Step 2 — Poll for result
 
-```
-GET /open-apis/drive/v1/export_tasks/{ticket}?token={spreadsheet_token}
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/drive/v1/export_tasks/{ticket}?token={spreadsheet_token}"`
 
 Poll until `job_status` = 0 (success). Returns `file_token` on success.
 
 ### Step 3 — Download
 
-```
-GET /open-apis/drive/v1/export_tasks/{ticket}/download?file_token={file_token}
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/drive/v1/export_tasks/{ticket}/download?file_token={file_token}"`
 
 ---
 
 ## Filters
 
-Filter lifecycle: **create** (with full range) → **update** (add/change column conditions) → **delete**. Do not call create again to add a second condition — use update.
+Filter lifecycle: **create** (with full range) -> **update** (add/change column conditions) -> **delete**. Do not call create again to add a second condition — use update.
 
 ### Create filter
 
-```
-POST /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/filter
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/filter" -m POST -d '...'`
+- **Body:**
 ```json
 {
   "range": "sheetId!B1:E200",
@@ -171,11 +155,9 @@ Body:
 
 ### Update filter (add/change a column condition)
 
-```
-PUT /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/filter
-```
-
-Body:
+- **Method:** PUT
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/filter" -m PUT -d '...'`
+- **Body:**
 ```json
 {
   "col": "E",
@@ -190,15 +172,13 @@ Only specify the column being added/changed. Error `Excess Limit` means you are 
 
 ### Get filter
 
-```
-GET /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/filter
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/filter"`
 
 ### Delete filter
 
-```
-DELETE /open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/filter
-```
+- **Method:** DELETE
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/filter" -m DELETE`
 
 ---
 

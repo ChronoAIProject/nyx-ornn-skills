@@ -16,11 +16,9 @@ nyxid proxy request api-lark-bot /open-apis/task/v2/...
 
 ## Create task
 
-```
-POST /open-apis/task/v2/tasks
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks" -m POST -d '...'`
+- **Body:**
 ```json
 {
   "summary": "Task title",
@@ -34,65 +32,54 @@ Body:
 
 ## Update task
 
-```
-PATCH /open-apis/task/v2/tasks/{task_id}
-```
-
-Body: same fields as create; only include fields to change. Also pass `update_fields` array listing modified field names.
+- **Method:** PATCH
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}" -m PATCH -d '...'`
+- **Body:** same fields as create; only include fields to change. Also pass `update_fields` array listing modified field names.
 
 ## Complete task
 
-```
-POST /open-apis/task/v2/tasks/{task_id}/complete
-```
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}/complete" -m POST`
 
 No body required.
 
 ## Reopen task
 
-```
-POST /open-apis/task/v2/tasks/{task_id}/uncomplete
-```
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}/uncomplete" -m POST`
 
 No body required.
 
 ## Get task
 
-```
-GET /open-apis/task/v2/tasks/{task_id}
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}"`
 
 ## List tasks
 
-```
-GET /open-apis/task/v2/tasks?page_size=50&page_token=...
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks?page_size=50&page_token=..."`
 
 Returns tasks created by or assigned to the caller.
 
 ## Create subtask
 
-```
-POST /open-apis/task/v2/tasks/{parent_task_id}/subtasks
-```
-
-Body: same as task create.
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{parent_task_id}/subtasks" -m POST -d '...'`
+- **Body:** same as task create.
 
 ## List subtasks
 
-```
-GET /open-apis/task/v2/tasks/{parent_task_id}/subtasks
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{parent_task_id}/subtasks"`
 
 ---
 
 ## Assign members
 
-```
-POST /open-apis/task/v2/tasks/{task_id}/add_members
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}/add_members" -m POST -d '...'`
+- **Body:**
 ```json
 {
   "members": [
@@ -104,98 +91,81 @@ Body:
 
 ## Remove members
 
-```
-POST /open-apis/task/v2/tasks/{task_id}/remove_members
-```
-
-Body: same structure as add_members.
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}/remove_members" -m POST -d '...'`
+- **Body:** same structure as add_members.
 
 ---
 
 ## Add reminder
 
-```
-POST /open-apis/task/v2/tasks/{task_id}/reminders
-```
-
-Requires task to have a `due` date set first.
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}/reminders" -m POST -d '...'`
+- **Body:**
 ```json
 { "relative_fire_minute": 30 }
 ```
+
+Requires task to have a `due` date set first.
 
 `relative_fire_minute`: minutes before due time (e.g., 30 = 30 min before, 0 = at due time, -60 = 60 min after).
 
 ## List reminders
 
-```
-GET /open-apis/task/v2/tasks/{task_id}/reminders
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}/reminders"`
 
 ## Delete reminder
 
-```
-DELETE /open-apis/task/v2/tasks/{task_id}/reminders/{reminder_id}
-```
+- **Method:** DELETE
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasks/{task_id}/reminders/{reminder_id}" -m DELETE`
 
 ---
 
 ## Create tasklist
 
-```
-POST /open-apis/task/v2/tasklists
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasklists" -m POST -d '...'`
+- **Body:**
 ```json
 { "name": "My Tasklist" }
 ```
 
 ## List tasklists
 
-```
-GET /open-apis/task/v2/tasklists
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasklists"`
 
 ## Get tasklist
 
-```
-GET /open-apis/task/v2/tasklists/{tasklist_guid}
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasklists/{tasklist_guid}"`
 
 ## Update tasklist
 
-```
-PATCH /open-apis/task/v2/tasklists/{tasklist_guid}
-```
-
-Body: `{ "name": "New name" }` plus `update_fields`.
+- **Method:** PATCH
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasklists/{tasklist_guid}" -m PATCH -d '...'`
+- **Body:** `{ "name": "New name" }` plus `update_fields`.
 
 ## Add tasks to tasklist
 
-```
-POST /open-apis/task/v2/tasklists/{tasklist_guid}/add_tasks
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasklists/{tasklist_guid}/add_tasks" -m POST -d '...'`
+- **Body:**
 ```json
 { "tasks": [{ "task_guid": "task-id-xxx" }] }
 ```
 
 ## List tasks in tasklist
 
-```
-GET /open-apis/task/v2/tasklists/{tasklist_guid}/tasks
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasklists/{tasklist_guid}/tasks"`
 
 ## Add tasklist members
 
-```
-POST /open-apis/task/v2/tasklists/{tasklist_guid}/add_members
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasklists/{tasklist_guid}/add_members" -m POST -d '...'`
+- **Body:**
 ```json
 { "members": [{ "id": "ou_xxx", "role": "editor" }] }
 ```
@@ -204,9 +174,8 @@ Roles: `owner`, `editor`, `viewer`.
 
 ## Remove tasklist members
 
-```
-POST /open-apis/task/v2/tasklists/{tasklist_guid}/remove_members
-```
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/task/v2/tasklists/{tasklist_guid}/remove_members" -m POST -d '...'`
 
 ---
 

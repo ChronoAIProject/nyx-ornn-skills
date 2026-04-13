@@ -22,15 +22,13 @@ nyxid proxy request api-lark-bot /open-apis/minutes/v1/...
 
 Only supports searching **already-ended** meetings. Time range max **1 month per query**.
 
-```
-POST /open-apis/vc/v1/meetings/list_by_no
-```
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/vc/v1/meetings/list_by_no" -m POST -d '...'`
 
 Or use the search endpoint with filters:
 
-```
-GET /open-apis/vc/v1/meetings?page_size=20&page_token=...
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/vc/v1/meetings?page_size=20&page_token=..."`
 
 Key filter params:
 - `query_start_time` / `query_end_time` — ms timestamp, max 1-month range
@@ -44,9 +42,8 @@ Handle pagination: do not stop at page 1. Keep fetching while `has_more=true`.
 
 ### Get meeting detail
 
-```
-GET /open-apis/vc/v1/meetings/{meeting_id}
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/vc/v1/meetings/{meeting_id}?with_participants=true"`
 
 Query params:
 - `with_participants=true` — include participant list
@@ -68,12 +65,8 @@ If intent is unclear, present both links and let the user choose.
 
 ### Get notes for meetings
 
-Use meeting IDs:
-```
-GET /open-apis/vc/v1/meetings/{meeting_id}/get_meeting_note
-```
-
-Or batch-query notes by meeting ID, minute token, or calendar event ID via the vc CLI shortcut `+notes`.
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/vc/v1/meetings/{meeting_id}/get_meeting_note"`
 
 ### Read note content
 
@@ -81,10 +74,10 @@ When user needs the actual content (not just the link):
 
 ```bash
 # Get note document content
-lark-cli docs +fetch --doc <note_doc_token>
+nyxid proxy request api-lark-bot "/open-apis/docx/v1/documents/{note_doc_token}/blocks?page_size=500"
 
 # Get verbatim transcript content
-lark-cli docs +fetch --doc <verbatim_doc_token>
+nyxid proxy request api-lark-bot "/open-apis/docx/v1/documents/{verbatim_doc_token}/blocks?page_size=500"
 ```
 
 ### Smart notes cover image
@@ -93,18 +86,16 @@ The first `<whiteboard>` block in a `note_doc_token` document is an AI-generated
 
 ```bash
 # Extract the whiteboard token from the note markdown, then:
-nyxid proxy request api-lark-bot /open-apis/...  # via docs +media-download
+nyxid proxy request api-lark-bot "/open-apis/drive/v1/medias/{file_token}/download"
 ```
 
 Place all downloaded artifacts in `artifact-{meeting_title}/` directory.
 
 ### Get document URLs (title + URL only)
 
-```
-POST /open-apis/drive/v1/metas/batch_query
-```
-
-Body:
+- **Method:** POST
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/drive/v1/metas/batch_query" -m POST -d '...'`
+- **Body:**
 ```json
 {
   "request_docs": [
@@ -126,26 +117,24 @@ Extract `minute_token` from URL: `https://{domain}/minutes/{minute_token}`
 
 ### Get minute info
 
-```
-GET /open-apis/minutes/v1/minutes/{minute_token}
-```
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/minutes/v1/minutes/{minute_token}"`
 
 Returns: `title`, `cover`, `duration` (ms), `owner_id`, `url`.
 
-This returns metadata only. For note content (transcript, summary, todos, chapters), use `vc +notes --minute-tokens <token>`.
+This returns metadata only. For note content (transcript, summary, todos, chapters), use the meeting notes endpoints.
+
+### Get minute statistics
+
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/minutes/v1/minutes/{minute_token}/statistics"`
 
 ### Download minute media
 
-```bash
-# Get download URL (valid 1 day)
-lark-cli minutes +download --minute-tokens <token> --url-only
+- **Method:** GET
+- **Path:** `nyxid proxy request api-lark-bot "/open-apis/minutes/v1/minutes/{minute_token}/media/download"`
 
-# Download to file
-lark-cli minutes +download --minute-tokens <token> --output ./meeting.mp4
-
-# Batch download
-lark-cli minutes +download --minute-tokens token1,token2
-```
+Returns a temporary download URL (valid 1 day).
 
 ---
 
